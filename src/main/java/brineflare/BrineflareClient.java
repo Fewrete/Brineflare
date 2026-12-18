@@ -19,15 +19,19 @@ public final class BrineflareClient implements ClientModInitializer {
         KeyBinding alternate = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.brineflare.alternate", GLFW.GLFW_KEY_X, CATEGORY));
 
+        KeyBinding special = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.brineflare.special", GLFW.GLFW_KEY_C, CATEGORY));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean primaryPressed = drainPresses(primary);
             boolean alternatePressed = drainPresses(alternate);
+            boolean specialPressed = drainPresses(special);
             if (client.player == null || client.currentScreen != null || !ClientPlayNetworking.canSend(AbilityControls.CAST)) {
                 return;
             }
-            if (primaryPressed || alternatePressed) {
+            if (primaryPressed || alternatePressed || specialPressed) {
                 PacketByteBuf packet = PacketByteBufs.create();
-                packet.writeByte(primaryPressed ? 0 : 1);
+                packet.writeByte(primaryPressed ? 0 : alternatePressed ? 1 : 2);
                 ClientPlayNetworking.send(AbilityControls.CAST, packet);
             }
         });

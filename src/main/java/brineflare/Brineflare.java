@@ -25,7 +25,6 @@ public final class Brineflare implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        Item seal = register("flare_seal", new FlareSeal());
         for (Power power : Power.values()) {
             fruits.put(power, register(power.id + "_fruit", new PowerFruit(power)));
         }
@@ -33,18 +32,15 @@ public final class Brineflare implements ModInitializer {
         ItemGroup group = FabricItemGroup.builder()
                 .displayName(Text.translatable("itemGroup.brineflare"))
                 .icon(() -> new ItemStack(fruits.get(Power.STORM)))
-                .entries((context, entries) -> {
-                    fruits.values().forEach(entries::add);
-                    entries.add(seal);
-                })
+                .entries((context, entries) -> fruits.values().forEach(entries::add))
                 .build();
         Registry.register(Registries.ITEM_GROUP, new Identifier("brineflare", "brineflare"), group);
-        AbilityControls.register(seal);
+        AbilityControls.register();
         Logia.register();
+        Waves.register();
 
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.FOOD_AND_DRINK)
                 .register(entries -> fruits.values().forEach(entries::add));
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS).register(entries -> entries.add(seal));
 
         LootTableEvents.MODIFY.register((resources, manager, id, table, source) -> {
             if (!source.isBuiltin()) {

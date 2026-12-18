@@ -49,11 +49,17 @@ enum Power {
         return Text.translatable("item.brineflare." + id + "_fruit");
     }
 
-    String moveKey(boolean alternate) {
-        return "move.brineflare." + id + (alternate ? ".alternate" : ".primary");
+    static final List<String> MOVES = List.of("primary", "alternate", "special");
+
+    String moveKey(String move) {
+        return "move.brineflare." + id + "." + move;
     }
 
-    int cast(ServerWorld world, PlayerEntity player, boolean alternate) {
+    int cast(ServerWorld world, PlayerEntity player, int move) {
+        if (move == 2) {
+            return special(world, player);
+        }
+        boolean alternate = move == 1;
         return switch (this) {
             case GALE -> gale(world, player, alternate);
             case EMBER -> ember(world, player, alternate);
@@ -64,6 +70,107 @@ enum Power {
             case PRISM -> prism(world, player, alternate);
             case BLOOM -> bloom(world, player, alternate);
         };
+    }
+
+    private int special(ServerWorld world, PlayerEntity player) {
+        List<LivingEntity> enemies = nearby(world, player, 7, logia);
+        Vec3d origin = player.getPos();
+        if (this != REEF && enemies.isEmpty()) {
+            return unavailable(player, "no_target");
+        }
+        switch (this) {
+            case GALE -> {
+                for (LivingEntity enemy : enemies) {
+                    Vec3d pull = origin.subtract(enemy.getPos()).multiply(0.22);
+                    enemy.setVelocity(pull.x, 0.65, pull.z);
+                    enemy.velocityModified = true;
+                    effect(enemy, StatusEffects.LEVITATION, 28, 0);
+                }
+                Waves.spiral(world, origin, ParticleTypes.CLOUD, 6, true);
+                signal(world, origin, ParticleTypes.CLOUD, SoundEvents.ENTITY_PHANTOM_FLAP);
+            }
+            case EMBER -> {
+                for (LivingEntity enemy : enemies) {
+                    boolean burning = enemy.isOnFire();
+                    ignite(world, player, enemy, burning ? 9 : 5);
+                }
+                Waves.spiral(world, origin, ParticleTypes.FLAME, 7, false);
+                signal(world, origin, ParticleTypes.LAVA, SoundEvents.ITEM_FIRECHARGE_USE);
+            }
+            case RIME -> {
+                for (LivingEntity enemy : enemies) {
+                    enemy.extinguish();
+                    enemy.setFrozenTicks(enemy.getMinFreezeDamageTicks() + 80);
+                    effect(enemy, StatusEffects.SLOWNESS, 65, 6);
+                    Waves.spiral(world, enemy.getPos(), ParticleTypes.SNOWFLAKE, 1, true);
+                }
+                signal(world, origin, ParticleTypes.SNOWFLAKE, SoundEvents.BLOCK_GLASS_BREAK);
+            }
+            case REEF -> {
+                if (!player.isTouchingWater()) {
+                    return unavailable(player, "needs_water");
+                }
+                player.setAir(player.getMaxAir());
+                player.setVelocity(player.getRotationVec(1).multiply(2.2));
+                player.velocityModified = true;
+                for (LivingEntity enemy : enemies) {
+                    Vec3d push = enemy.getPos().subtract(origin).normalize();
+                    enemy.addVelocity(push.x, 0.55, push.z);
+                }
+                Waves.spiral(world, origin, ParticleTypes.BUBBLE, 5, false);
+                signal(world, origin, ParticleTypes.SPLASH, SoundEvents.ENTITY_PLAYER_SPLASH);
+            }
+            case STORM -> {
+                for (LivingEntity enemy : enemies) {
+                    Vec3d point = enemy.getEyePos();
+                    Waves.beam(world, point.add(0, 5, 0), point, ParticleTypes.ELECTRIC_SPARK);
+                    shock(world, player, enemy, enemy.isWet() ? 10 : 6);
+                }
+                signal(world, origin, ParticleTypes.ELECTRIC_SPARK, SoundEvents.ITEM_TRIDENT_THUNDER);
+            }
+            case SAND -> {
+                int drained = 0;
+                for (LivingEntity enemy : enemies) {
+                    if (enemy.damage(Logia.elementalDamage(world, player), 4)) {
+                        drained++;
+                        Waves.beam(world, enemy.getEyePos(), player.getEyePos(), Waves.SAND);
+                    }
+                }
+                player.heal(Math.min(6, drained * 2));
+                signal(world, origin, Waves.SAND, SoundEvents.BLOCK_SAND_BREAK);
+            }
+            case PRISM -> {
+                for (LivingEntity enemy : enemies) {
+                    Waves.beam(world, player.getEyePos(), enemy.getEyePos(), ParticleTypes.END_ROD);
+                    enemy.damage(world.getDamageSources().playerAttack(player), enemy.isGlowing() ? 10 : 4);
+                    enemy.removeStatusEffect(StatusEffects.GLOWING);
+                }
+                signal(world, origin, ParticleTypes.END_ROD, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME);
+            }
+            case BLOOM -> {
+                for (LivingEntity enemy : enemies) {
+                    effect(enemy, StatusEffects.POISON, 100, 1);
+                    effect(enemy, StatusEffects.WEAKNESS, 100, 1);
+                }
+                for (PlayerEntity ally : world.getPlayers()) {
+                    if (ally == player || (ally.isTeammate(player) && ally.squaredDistanceTo(player) <= 49
+                            && player.canSee(ally))) {
+                        ally.removeStatusEffect(StatusEffects.POISON);
+                        ally.heal(5);
+                    }
+                }
+                Waves.spiral(world, origin, ParticleTypes.CHERRY_LEAVES, 7, false);
+                signal(world, origin, ParticleTypes.HEART, SoundEvents.ITEM_BONE_MEAL_USE);
+            }
+        }
+        return 240;
+    }
+
+    private static void ignite(ServerWorld world, PlayerEntity player, LivingEntity enemy, int damage) {
+        enemy.damage(Logia.elementalDamage(world, player), damage);
+        if (enemy.isAlive() && !enemy.isFireImmune() && !enemy.isWet()) {
+            enemy.setOnFireFor(9);
+        }
     }
 
     private static int gale(ServerWorld world, PlayerEntity player, boolean alternate) {
@@ -97,9 +204,8 @@ enum Power {
         if (target == null) {
             return unavailable(player, "no_target");
         }
-        if (target.damage(Logia.elementalDamage(world, player), 5)) {
-            target.setOnFireFor(4);
-        }
+        Waves.beam(world, player.getEyePos(), target.getEyePos(), ParticleTypes.FLAME);
+        ignite(world, player, target, 5);
         signal(world, target.getPos(), ParticleTypes.FLAME, SoundEvents.ITEM_FIRECHARGE_USE);
         return 110;
     }
@@ -150,12 +256,16 @@ enum Power {
             return unavailable(player, "no_target");
         }
 
+        Waves.beam(world, player.getEyePos(), first.getEyePos(), ParticleTypes.ELECTRIC_SPARK);
         shock(world, player, first, 6);
         nearby(world, player, 16, true).stream()
                 .filter(target -> target != first && target.squaredDistanceTo(first) <= 16 && first.canSee(target))
                 .sorted(Comparator.comparingDouble(first::squaredDistanceTo))
                 .limit(2)
-                .forEach(target -> shock(world, player, target, 3));
+                .forEach(target -> {
+                    Waves.beam(world, first.getEyePos(), target.getEyePos(), ParticleTypes.ELECTRIC_SPARK);
+                    shock(world, player, target, 3);
+                });
         return 150;
     }
 
@@ -167,7 +277,7 @@ enum Power {
                     effect(target, StatusEffects.SLOWNESS, 55, 1);
                 }
             }
-            signal(world, player.getPos(), ParticleTypes.ASH, SoundEvents.BLOCK_SAND_BREAK);
+            signal(world, player.getPos(), Waves.SAND, SoundEvents.BLOCK_SAND_BREAK);
             return 190;
         }
 
@@ -175,10 +285,11 @@ enum Power {
         if (target == null) {
             return unavailable(player, "no_target");
         }
+        Waves.beam(world, player.getEyePos(), target.getEyePos(), Waves.SAND);
         if (target.damage(Logia.elementalDamage(world, player), 4)) {
             effect(target, StatusEffects.WEAKNESS, 90, 0);
         }
-        signal(world, target.getPos(), ParticleTypes.ASH, SoundEvents.BLOCK_SAND_BREAK);
+        signal(world, target.getPos(), Waves.SAND, SoundEvents.BLOCK_SAND_BREAK);
         return 105;
     }
 
@@ -190,11 +301,11 @@ enum Power {
             for (LivingEntity target : nearby(world, player, 5, false)) {
                 Vec3d push = target.getPos().subtract(player.getPos()).multiply(1, 0, 1).normalize();
                 target.addVelocity(push.x * 1.45, 0.32, push.z * 1.45);
-                effect(target, StatusEffects.GLOWING, 140, 0);
+                effect(target, StatusEffects.GLOWING, 240, 0);
             }
         }
         signal(world, player.getPos(), ParticleTypes.END_ROD, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME);
-        return alternate ? 320 : 145;
+        return alternate ? 320 : 65;
     }
 
     private static int bloom(ServerWorld world, PlayerEntity player, boolean alternate) {

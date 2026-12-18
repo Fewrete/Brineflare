@@ -6,9 +6,30 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.PersistentState;
 
 import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
 
 final class PlayerPowers extends PersistentState {
     private final NbtCompound powers;
+    private final Map<UUID, Long> cooldowns = new HashMap<>();
+
+    long remaining(UUID id, long now) {
+        return Math.max(0, cooldowns.getOrDefault(id, 0L) - now);
+    }
+
+    void startCooldown(UUID id, long until) {
+        cooldowns.put(id, until);
+    }
+
+    void clearCooldown(UUID id) {
+        cooldowns.remove(id);
+    }
+
+    void reset(UUID id) {
+        powers.remove(id.toString());
+        clearCooldown(id);
+        markDirty();
+    }
 
     private PlayerPowers(NbtCompound powers) {
         this.powers = powers;

@@ -25,22 +25,28 @@ final class PowerFruit extends Item {
 
     @Override
     public ItemStack finishUsing(ItemStack stack, World world, LivingEntity user) {
+        ItemStack result = super.finishUsing(stack, world, user);
         if (world instanceof ServerWorld server && user instanceof PlayerEntity player) {
-            PlayerPowers.get(server).choose(player.getUuid(), power);
+            PlayerPowers state = PlayerPowers.get(server);
+            if (state.powerOf(player.getUuid()) != null) {
+                player.kill();
+                return result;
+            }
+            state.choose(player.getUuid(), power);
             player.sendMessage(Text.translatable("message.brineflare.awakened", power.nameText()), true);
         }
-        return super.finishUsing(stack, world, user);
+        return result;
     }
 
     @Override
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        tooltip.add(Text.translatable(power.moveKey(false)).formatted(Formatting.AQUA));
-        tooltip.add(Text.translatable(power.moveKey(true)).formatted(Formatting.AQUA));
         if (power.logia) {
             tooltip.add(Text.translatable("tooltip.brineflare.logia").formatted(Formatting.GOLD));
         }
-        tooltip.add(Text.translatable("tooltip.brineflare.controls", Text.keybind("key.brineflare.primary"),
-                Text.keybind("key.brineflare.alternate")).formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.brineflare.fruit").formatted(Formatting.GRAY));
+        for (String move : Power.MOVES) {
+            tooltip.add(Text.keybind("key.brineflare." + move).formatted(Formatting.AQUA)
+                    .append("  ").append(Text.translatable(power.moveKey(move))));
+        }
+        tooltip.add(Text.translatable("tooltip.brineflare.fruit").formatted(Formatting.RED));
     }
 }
