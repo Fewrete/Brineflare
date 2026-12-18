@@ -36,6 +36,11 @@ final class PowerFruit extends Item {
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
         tooltip.add(Text.translatable(power.moveKey(false)).formatted(Formatting.AQUA));
         tooltip.add(Text.translatable(power.moveKey(true)).formatted(Formatting.AQUA));
+        if (power.logia) {
+            tooltip.add(Text.translatable("tooltip.brineflare.logia").formatted(Formatting.GOLD));
+        }
+        tooltip.add(Text.translatable("tooltip.brineflare.controls", Text.keybind("key.brineflare.primary"),
+                Text.keybind("key.brineflare.alternate")).formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("tooltip.brineflare.fruit").formatted(Formatting.GRAY));
     }
 }

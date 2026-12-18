@@ -26,21 +26,9 @@ final class FlareSeal extends Item {
             return TypedActionResult.success(stack);
         }
 
-        Power power = PlayerPowers.get(server).powerOf(player.getUuid());
-        if (power == null) {
-            player.sendMessage(Text.translatable("message.brineflare.no_power"), true);
-            return TypedActionResult.fail(stack);
-        }
-
-        boolean alternate = player.isSneaking();
-        int cooldown = power.cast(server, player, alternate);
-        if (cooldown == 0) {
-            return TypedActionResult.fail(stack);
-        }
-
-        player.getItemCooldownManager().set(this, cooldown);
-        player.sendMessage(Text.translatable(power.moveKey(alternate)), true);
-        return TypedActionResult.consume(stack);
+        return AbilityControls.cast(server, player, this, player.isSneaking())
+                ? TypedActionResult.consume(stack)
+                : TypedActionResult.fail(stack);
     }
 
     @Override

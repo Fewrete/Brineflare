@@ -1,5 +1,6 @@
 package brineflare;
 
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -18,16 +19,21 @@ import java.util.Comparator;
 import java.util.List;
 
 enum Power {
-    GALE("gale"),
-    EMBER("ember"),
-    RIME("rime"),
-    REEF("reef"),
-    STORM("storm");
+    GALE("gale", true),
+    EMBER("ember", true),
+    RIME("rime", true),
+    REEF("reef", false),
+    STORM("storm", true),
+    SAND("sand", true),
+    PRISM("prism", false),
+    BLOOM("bloom", false);
 
     final String id;
+    final boolean logia;
 
-    Power(String id) {
+    Power(String id, boolean logia) {
         this.id = id;
+        this.logia = logia;
     }
 
     static Power byId(String id) {
@@ -54,14 +60,19 @@ enum Power {
             case RIME -> rime(world, player, alternate);
             case REEF -> reef(world, player, alternate);
             case STORM -> storm(world, player, alternate);
+            case SAND -> sand(world, player, alternate);
+            case PRISM -> prism(world, player, alternate);
+            case BLOOM -> bloom(world, player, alternate);
         };
     }
 
     private static int gale(ServerWorld world, PlayerEntity player, boolean alternate) {
         if (alternate) {
-            for (HostileEntity target : nearby(world, player, 4)) {
-                Vec3d push = target.getPos().subtract(player.getPos()).multiply(1, 0, 1).normalize();
-                target.addVelocity(push.x * 1.1, 0.35, push.z * 1.1);
+            for (LivingEntity target : nearby(world, player, 4, true)) {
+                if (target.damage(Logia.elementalDamage(world, player), 2)) {
+                    Vec3d push = target.getPos().subtract(player.getPos()).multiply(1, 0, 1).normalize();
+                    target.addVelocity(push.x * 1.1, 0.35, push.z * 1.1);
+                }
             }
         } else {
             if (player.hasVehicle() || player.isFallFlying()) {
@@ -82,12 +93,13 @@ enum Power {
             signal(world, player.getPos(), ParticleTypes.SMALL_FLAME, SoundEvents.ITEM_FIRECHARGE_USE);
             return 500;
         }
-        HostileEntity target = aimed(world, player, 10);
+        LivingEntity target = aimed(world, player, 10);
         if (target == null) {
             return unavailable(player, "no_target");
         }
-        target.damage(world.getDamageSources().playerAttack(player), 5);
-        target.setOnFireFor(4);
+        if (target.damage(Logia.elementalDamage(world, player), 5)) {
+            target.setOnFireFor(4);
+        }
         signal(world, target.getPos(), ParticleTypes.FLAME, SoundEvents.ITEM_FIRECHARGE_USE);
         return 110;
     }
@@ -99,9 +111,11 @@ enum Power {
             signal(world, player.getPos(), ParticleTypes.SNOWFLAKE, SoundEvents.BLOCK_GLASS_PLACE);
             return 260;
         }
-        for (HostileEntity target : nearby(world, player, 5)) {
-            effect(target, StatusEffects.SLOWNESS, 100, 2);
-            effect(target, StatusEffects.WEAKNESS, 100, 0);
+        for (LivingEntity target : nearby(world, player, 5, true)) {
+            if (target.damage(Logia.elementalDamage(world, player), 2)) {
+                effect(target, StatusEffects.SLOWNESS, 100, 2);
+                effect(target, StatusEffects.WEAKNESS, 100, 0);
+            }
             signal(world, target.getPos(), ParticleTypes.SNOWFLAKE, SoundEvents.BLOCK_GLASS_PLACE);
         }
         signal(world, player.getPos(), ParticleTypes.SNOWFLAKE, SoundEvents.BLOCK_GLASS_PLACE);
@@ -131,13 +145,13 @@ enum Power {
             signal(world, player.getPos(), ParticleTypes.ELECTRIC_SPARK, SoundEvents.ITEM_TRIDENT_RETURN);
             return 240;
         }
-        HostileEntity first = aimed(world, player, 12);
+        LivingEntity first = aimed(world, player, 12);
         if (first == null) {
             return unavailable(player, "no_target");
         }
 
         shock(world, player, first, 6);
-        nearby(world, player, 16).stream()
+        nearby(world, player, 16, true).stream()
                 .filter(target -> target != first && target.squaredDistanceTo(first) <= 16 && first.canSee(target))
                 .sorted(Comparator.comparingDouble(first::squaredDistanceTo))
                 .limit(2)
@@ -145,26 +159,89 @@ enum Power {
         return 150;
     }
 
-    private static void shock(ServerWorld world, PlayerEntity player, HostileEntity target, int damage) {
-        target.damage(world.getDamageSources().playerAttack(player), damage);
+    private static int sand(ServerWorld world, PlayerEntity player, boolean alternate) {
+        if (alternate) {
+            for (LivingEntity target : nearby(world, player, 4, true)) {
+                if (target.damage(Logia.elementalDamage(world, player), 3)) {
+                    effect(target, StatusEffects.BLINDNESS, 45, 0);
+                    effect(target, StatusEffects.SLOWNESS, 55, 1);
+                }
+            }
+            signal(world, player.getPos(), ParticleTypes.ASH, SoundEvents.BLOCK_SAND_BREAK);
+            return 190;
+        }
+
+        LivingEntity target = aimed(world, player, 9);
+        if (target == null) {
+            return unavailable(player, "no_target");
+        }
+        if (target.damage(Logia.elementalDamage(world, player), 4)) {
+            effect(target, StatusEffects.WEAKNESS, 90, 0);
+        }
+        signal(world, target.getPos(), ParticleTypes.ASH, SoundEvents.BLOCK_SAND_BREAK);
+        return 105;
+    }
+
+    private static int prism(ServerWorld world, PlayerEntity player, boolean alternate) {
+        if (alternate) {
+            effect(player, StatusEffects.ABSORPTION, 180, 1);
+            effect(player, StatusEffects.RESISTANCE, 60, 0);
+        } else {
+            for (LivingEntity target : nearby(world, player, 5, false)) {
+                Vec3d push = target.getPos().subtract(player.getPos()).multiply(1, 0, 1).normalize();
+                target.addVelocity(push.x * 1.45, 0.32, push.z * 1.45);
+                effect(target, StatusEffects.GLOWING, 140, 0);
+            }
+        }
+        signal(world, player.getPos(), ParticleTypes.END_ROD, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME);
+        return alternate ? 320 : 145;
+    }
+
+    private static int bloom(ServerWorld world, PlayerEntity player, boolean alternate) {
+        if (alternate) {
+            player.removeStatusEffect(StatusEffects.POISON);
+            effect(player, StatusEffects.REGENERATION, 100, 1);
+            signal(world, player.getPos(), ParticleTypes.HEART, SoundEvents.ITEM_BONE_MEAL_USE);
+            return 340;
+        }
+
+        for (LivingEntity target : nearby(world, player, 5, false)) {
+            effect(target, StatusEffects.SLOWNESS, 80, 4);
+            signal(world, target.getPos(), ParticleTypes.HAPPY_VILLAGER, SoundEvents.BLOCK_AZALEA_LEAVES_HIT);
+        }
+        signal(world, player.getPos(), ParticleTypes.HAPPY_VILLAGER, SoundEvents.ITEM_BONE_MEAL_USE);
+        return 160;
+    }
+
+    private static void shock(ServerWorld world, PlayerEntity player, LivingEntity target, int damage) {
+        target.damage(Logia.elementalDamage(world, player), damage);
         signal(world, target.getPos(), ParticleTypes.ELECTRIC_SPARK, SoundEvents.ITEM_TRIDENT_RETURN);
     }
 
-    private static List<HostileEntity> nearby(ServerWorld world, PlayerEntity player, double radius) {
-        return world.getEntitiesByClass(HostileEntity.class, player.getBoundingBox().expand(radius),
-                mob -> mob.isAlive() && mob.squaredDistanceTo(player) <= radius * radius && player.canSee(mob));
+    private static List<LivingEntity> nearby(ServerWorld world, PlayerEntity player, double radius, boolean elemental) {
+        return world.getEntitiesByClass(LivingEntity.class, player.getBoundingBox().expand(radius),
+                target -> target.isAlive() && target.squaredDistanceTo(player) <= radius * radius
+                        && canTarget(world, player, target, elemental) && player.canSee(target));
     }
 
-    private static HostileEntity aimed(ServerWorld world, PlayerEntity player, double radius) {
+    private static boolean canTarget(ServerWorld world, PlayerEntity player, LivingEntity target, boolean elemental) {
+        if (target instanceof HostileEntity) {
+            return true;
+        }
+        return elemental && target instanceof PlayerEntity other && other != player && !other.isSpectator()
+                && !other.isCreative() && world.getServer().isPvpEnabled() && player.shouldDamagePlayer(other);
+    }
+
+    private static LivingEntity aimed(ServerWorld world, PlayerEntity player, double radius) {
         Vec3d eyes = player.getEyePos();
         Vec3d direction = player.getRotationVec(1);
-        return nearby(world, player, radius).stream()
+        return nearby(world, player, radius, true).stream()
                 .filter(mob -> mob.getBoundingBox().expand(0.35).raycast(
                         eyes, eyes.add(direction.multiply(radius))).isPresent())
                 .min(Comparator.comparingDouble(player::squaredDistanceTo)).orElse(null);
     }
 
-    private static void effect(net.minecraft.entity.LivingEntity entity, StatusEffect effect, int ticks, int amplifier) {
+    private static void effect(LivingEntity entity, StatusEffect effect, int ticks, int amplifier) {
         entity.addStatusEffect(new StatusEffectInstance(effect, ticks, amplifier));
     }
 

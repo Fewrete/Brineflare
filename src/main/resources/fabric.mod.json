@@ -3,11 +3,15 @@
   "id": "brineflare",
   "version": "${version}",
   "name": "Brineflare",
+  "license": "MIT",
   "description": "Discover strange fruits and wield their powers in this seafaring adventure mod.",
   "environment": "*",
   "entrypoints": {
     "main": [
       "brineflare.Brineflare"
+    ],
+    "client": [
+      "brineflare.BrineflareClient"
     ]
   },
   "icon": "assets/brineflare/textures/item/flare_seal.png",
