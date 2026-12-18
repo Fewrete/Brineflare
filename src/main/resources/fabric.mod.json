@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "brineflare",
+  "version": "${version}",
+  "name": "Brineflare",
+  "description": "Discover strange fruits and wield their powers in this seafaring adventure mod.",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "brineflare.Brineflare"
+    ]
+  },
+  "icon": "assets/brineflare/textures/item/flare_seal.png",
+  "depends": {
+    "fabricloader": ">=0.16.14",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": ">=0.92.2"
+  }
+}
